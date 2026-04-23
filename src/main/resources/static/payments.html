@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Payments</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/style.css">
+    <style>
+        .payment-panel { display: none; }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Process Payments</h1>
+        <nav>
+            <a href="index.html">← Dashboard</a>
+        </nav>
+    </header>
+
+    <div class="container dashboard-grid">
+        <div class="card">
+            <h2>Pending Payments</h2>
+            <ul id="unpaidList" style="list-style:none; line-height:2.5;"></ul>
+        </div>
+        
+        <div class="card payment-panel" id="paymentPanel">
+            <h2>Pay for Request #<span id="payReqId"></span></h2>
+            <h3 style="color:var(--text-light); margin-bottom: 1rem;">Total Amount: $<span id="payAmount"></span></h3>
+            
+            <form id="paymentForm" onsubmit="processPayment(event)">
+                <div class="form-group">
+                    <label>Payment Method</label>
+                    <select id="payMethod" required>
+                        <option value="CARD">Credit/Debit Card</option>
+                        <option value="CASH">Cash</option>
+                        <option value="UPI">UPI / Digital Wallet</option>
+                    </select>
+                </div>
+                <button type="submit" style="width: 100%;">Complete Payment</button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', loadUnpaidRequests);
+
+        async function loadUnpaidRequests() {
+            const reqRes = await fetch('/api/requests');
+            const requests = await reqRes.json();
+            
+            const payRes = await fetch('/api/payments');
+            const payments = await payRes.json();
+            const paidRequestIds = payments.map(p => p.serviceRequest.id);
+            
+            const ul = document.getElementById('unpaidList');
+            ul.innerHTML = '';
+            
+            const unpaid = requests.filter(r => r.status === 'COMPLETED' && !paidRequestIds.includes(r.id));
+            
+            if (unpaid.length === 0) {
+                ul.innerHTML = '<li>No pending payments for completed requests.</li>';
+            }
+            
+            unpaid.forEach(r => {
+                ul.innerHTML += `
+                    <li style="display:flex; justify-content:space-between; align-items:center; border-bottom: 1px solid #eee; padding-bottom:0.5rem; margin-bottom:0.5rem;">
+                        <span>Req #${r.id} - ${r.customerName} - <b>$${r.totalCost}</b></span>
+                        <button onclick="openPayment(${r.id}, ${r.totalCost})" style="padding: 0.4rem 1rem; font-size: 0.9rem;">Pay Now</button>
+                    </li>
+                `;
+            });
+        }
+
+        function openPayment(id, amount) {
+            document.getElementById('paymentPanel').style.display = 'block';
+            document.getElementById('payReqId').innerText = id;
+            document.getElementById('payAmount').innerText = amount;
+        }
+
+        async function processPayment(e) {
+            e.preventDefault();
+            const id = document.getElementById('payReqId').innerText;
+            const amount = document.getElementById('payAmount').innerText;
+            const method = document.getElementById('payMethod').value;
+            
+            const payload = {
+                serviceRequest: { id: parseInt(id) },
+                amount: parseFloat(amount),
+                paymentMethod: method
+            };
+            
+            const res = await fetch('/api/payments', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            
+            if (res.ok) {
+                alert('Payment Successful!');
+                document.getElementById('paymentPanel').style.display = 'none';
+                loadUnpaidRequests();
+            } else {
+                alert('Payment failed or already exists.');
+            }
+        }
+    </script>
+</body>
+</html>

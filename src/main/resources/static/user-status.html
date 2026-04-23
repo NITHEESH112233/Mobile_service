@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Repair Status</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="/js/auth.js"></script>
+    <style>
+        .status-card { border-left: 4px solid var(--primary-color); padding: 1rem 1.5rem; margin-bottom: 1rem; background: white; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
+        .status-card.completed { border-color: var(--success); }
+        .status-card.pending { border-color: #f59e0b; }
+        .status-row { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; }
+        .status-info { flex: 1; }
+        .status-actions { display: flex; gap: 0.5rem; align-items: center; }
+        .empty-state { text-align: center; color: var(--text-light); padding: 3rem; }
+
+        /* Payment Modal */
+        .modal-overlay { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:1000; align-items:center; justify-content:center; }
+        .modal-overlay.active { display:flex; }
+        .modal { background:white; padding:2rem; border-radius:12px; max-width:400px; width:90%; }
+        .modal h2 { margin-bottom: 0.5rem; }
+        .modal .amount-display { font-size: 1.5rem; font-weight: 700; color: var(--primary-color); margin-bottom: 1.5rem; }
+
+        /* Feedback Modal */
+        .feedback-modal { background:white; padding:2rem; border-radius:12px; max-width:450px; width:90%; }
+        .star-row { font-size: 1.5rem; margin-bottom: 0.5rem; }
+        .modal-close { float:right; cursor:pointer; font-size: 1.2rem; color: var(--text-light); background:none; border:none; }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>My Repair Status</h1>
+        <nav>
+            <a href="index.html">← Dashboard</a>
+        </nav>
+    </header>
+
+    <div class="container">
+        <div id="repairs-list">
+            <p style="color: var(--text-light); text-align:center; padding: 2rem;">Loading your repairs...</p>
+        </div>
+    </div>
+
+    <!-- Payment Modal -->
+    <div class="modal-overlay" id="payModal">
+        <div class="modal">
+            <button class="modal-close" onclick="closePayModal()">✕</button>
+            <h2>Complete Payment</h2>
+            <p style="color:var(--text-light); margin-bottom:0.5rem;">Service Request #<span id="payModalReqId"></span></p>
+            <div class="amount-display">₹<span id="payModalAmount"></span></div>
+            <form id="payModalForm" onsubmit="submitPayment(event)">
+                <div class="form-group">
+                    <label>Payment Method</label>
+                    <select id="payModalMethod" required>
+                        <option value="CARD">Credit / Debit Card</option>
+                        <option value="CASH">Cash</option>
+                        <option value="UPI">UPI / Digital Wallet</option>
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary" style="width:100%;">Pay Now</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Feedback Modal -->
+    <div class="modal-overlay" id="feedbackModal">
+        <div class="feedback-modal">
+            <button class="modal-close" onclick="closeFeedbackModal()">✕</button>
+            <h2>Leave Feedback</h2>
+            <p style="color:var(--text-light); margin-bottom:1rem;">Request #<span id="feedbackReqId"></span></p>
+            <form id="feedbackForm" onsubmit="submitFeedback(event)">
+                <div class="form-group">
+                    <label>Rating (1-5)</label>
+                    <input type="number" id="feedbackRating" min="1" max="5" required placeholder="5">
+                </div>
+                <div class="form-group">
+                    <label>Comments</label>
+                    <textarea id="feedbackComments" rows="3" placeholder="Tell us about your experience..."></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary" style="width:100%;">Submit Feedback</button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            Auth.requireAuth();
+            const user = Auth.getCurrentUser();
+            if (user.role === 'ADMIN') {
+                window.location.href = '/index.html';
+            }
+            loadMyRepairs(user.id);
+        });
+
+        let paidRequestIds = [];
+
+        async function loadMyRepairs(userId) {
+            try {
+                const [repairsRes, paymentsRes] = await Promise.all([
+                    fetch(`/api/requests/user/${userId}`),
+                    fetch('/api/payments')
+                ]);
+
+                const repairs = await repairsRes.json();
+                const payments = await paymentsRes.json();
+                paidRequestIds = payments.map(p => p.serviceRequest.id);
+
+                const container = document.getElementById('repairs-list');
+
+                if (!repairs || repairs.length === 0) {
+                    container.innerHTML = `
+                        <div class="empty-state">
+                            <h3>No repair requests yet</h3>
+                            <p>Register your first repair to get started.</p>
+                            <a href="register-request.html" class="btn btn-primary" style="display:inline-block;margin-top:1rem;">New Repair Request</a>
+                        </div>`;
+                    return;
+                }
+
+                container.innerHTML = '';
+                repairs.forEach(r => {
+                    const isPaid = paidRequestIds.includes(r.id);
+                    const isCompleted = r.status === 'COMPLETED';
+                    const statusClass = isCompleted ? 'completed' : 'pending';
+                    const statusLabel = isCompleted
+                        ? '<span class="badge badge-completed">COMPLETED</span>'
+                        : '<span class="badge badge-pending">PENDING</span>';
+                    const paymentBadge = isPaid
+                        ? '<span class="badge badge-completed" style="font-size:0.75rem;">✔ PAID</span>'
+                        : (isCompleted ? '<span class="badge badge-pending" style="font-size:0.75rem;">UNPAID</span>' : '');
+
+                    let actionButtons = '';
+                    if (isCompleted && !isPaid) {
+                        actionButtons += `<button class="btn btn-primary" onclick="openPayModal(${r.id}, ${r.totalCost})">Pay Now</button>`;
+                    }
+                    // Show Leave Feedback only if completed (allow multiple or check existing)
+                    if (isCompleted) {
+                        actionButtons += `<button class="btn btn-secondary" onclick="openFeedbackModal(${r.id})" style="margin-left:0.5rem;">Leave Feedback</button>`;
+                    }
+
+                    container.innerHTML += `
+                        <div class="status-card ${statusClass}">
+                            <div class="status-row">
+                                <div class="status-info">
+                                    <div style="display:flex; gap:0.5rem; align-items:center; margin-bottom:0.5rem; flex-wrap:wrap;">
+                                        <strong>Request #${r.id}</strong>
+                                        ${statusLabel}
+                                        ${paymentBadge}
+                                    </div>
+                                    <p style="color:var(--text-light); margin-bottom:0.3rem;">
+                                        <strong>Phone:</strong> ${r.phoneModel ? r.phoneModel.brand + ' ' + r.phoneModel.modelName : 'N/A'}
+                                    </p>
+                                    <p style="color:var(--text-light); margin-bottom:0.3rem;">
+                                        <strong>Issue:</strong> ${r.issueDescription}
+                                    </p>
+                                    ${isCompleted ? `<p style="color:var(--text-light); margin-bottom:0;"><strong>Total Cost:</strong> ₹${r.totalCost || '0.00'}</p>` : ''}
+                                    <p style="font-size:0.8rem; color:#aaa; margin-top: 0.5rem;">Submitted: ${new Date(r.createdAt).toLocaleDateString()}</p>
+                                </div>
+                                <div class="status-actions">
+                                    ${actionButtons}
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                });
+            } catch (err) {
+                console.error(err);
+                document.getElementById('repairs-list').innerHTML = `<p style="color:red; text-align:center;">Error loading repairs. Please try again.</p>`;
+            }
+        }
+
+        // ---- Payment Modal ----
+        function openPayModal(reqId, amount) {
+            document.getElementById('payModalReqId').innerText = reqId;
+            document.getElementById('payModalAmount').innerText = amount;
+            document.getElementById('payModal').classList.add('active');
+        }
+        function closePayModal() {
+            document.getElementById('payModal').classList.remove('active');
+        }
+        async function submitPayment(e) {
+            e.preventDefault();
+            const id = document.getElementById('payModalReqId').innerText;
+            const amount = document.getElementById('payModalAmount').innerText;
+            const method = document.getElementById('payModalMethod').value;
+            const payload = {
+                serviceRequest: { id: parseInt(id) },
+                amount: parseFloat(amount),
+                paymentMethod: method
+            };
+            const res = await fetch('/api/payments', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            if (res.ok) {
+                alert('Payment successful!');
+                closePayModal();
+                const user = Auth.getCurrentUser();
+                loadMyRepairs(user.id);
+            } else {
+                alert('Payment failed. It may have already been processed.');
+            }
+        }
+
+        // ---- Feedback Modal ----
+        function openFeedbackModal(reqId) {
+            document.getElementById('feedbackReqId').innerText = reqId;
+            document.getElementById('feedbackModal').classList.add('active');
+        }
+        function closeFeedbackModal() {
+            document.getElementById('feedbackModal').classList.remove('active');
+            document.getElementById('feedbackForm').reset();
+        }
+        async function submitFeedback(e) {
+            e.preventDefault();
+            const reqId = document.getElementById('feedbackReqId').innerText;
+            const payload = {
+                serviceRequest: { id: parseInt(reqId) },
+                rating: parseInt(document.getElementById('feedbackRating').value),
+                comments: document.getElementById('feedbackComments').value
+            };
+            const res = await fetch('/api/feedback', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            if (res.ok) {
+                alert('Thank you for your feedback!');
+                closeFeedbackModal();
+            } else {
+                alert('Failed to submit. Feedback may already exist for this request.');
+            }
+        }
+    </script>
+</body>
+</html>

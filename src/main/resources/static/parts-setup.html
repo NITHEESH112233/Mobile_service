@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Setup Models & Parts</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <header>
+        <h1>Admin Setup</h1>
+        <nav>
+            <a href="index.html">← Dashboard</a>
+        </nav>
+    </header>
+
+    <div class="container dashboard-grid">
+        <!-- Phone Models -->
+        <div class="card">
+            <h2>Add Phone Model</h2>
+            <form id="modelForm" onsubmit="addModel(event)">
+                <div class="form-group">
+                    <label>Brand</label>
+                    <input type="text" id="brand" required placeholder="e.g. Samsung">
+                </div>
+                <div class="form-group">
+                    <label>Model Name</label>
+                    <input type="text" id="modelName" required placeholder="e.g. Galaxy S23">
+                </div>
+                <button type="submit">Save Model</button>
+            </form>
+            <hr style="margin:2rem 0; border: 0; border-top: 1px solid #eee;">
+            <h3>Existing Models</h3>
+            <table id="modelsTable">
+                <thead><tr><th>ID</th><th>Brand</th><th>Model Name</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+
+        <!-- Parts -->
+        <div class="card">
+            <h2>Add Supported Part</h2>
+            <form id="partForm" onsubmit="addPart(event)">
+                <div class="form-group">
+                    <label>Select Phone Model</label>
+                    <select id="partPhoneModel" required>
+                        <option value="">--Select Model--</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Part Name</label>
+                    <input type="text" id="partName" required placeholder="e.g. Amoled Screen">
+                </div>
+                <div class="form-group">
+                    <label>Price ($)</label>
+                    <input type="number" step="0.01" id="partPrice" required>
+                </div>
+                <button type="submit">Save Part</button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        async function loadModels() {
+            const res = await fetch('/api/setup/models');
+            const models = await res.json();
+            
+            // Populate Table
+            const tbody = document.querySelector('#modelsTable tbody');
+            tbody.innerHTML = '';
+            
+            // Populate Select
+            const select = document.getElementById('partPhoneModel');
+            select.innerHTML = '<option value="">--Select Model--</option>';
+
+            models.forEach(m => {
+                tbody.innerHTML += `<tr><td>${m.id}</td><td>${m.brand}</td><td>${m.modelName}</td></tr>`;
+                select.innerHTML += `<option value="${m.id}">${m.brand} - ${m.modelName}</option>`;
+            });
+        }
+
+        async function addModel(e) {
+            e.preventDefault();
+            const payload = {
+                brand: document.getElementById('brand').value,
+                modelName: document.getElementById('modelName').value
+            };
+            await fetch('/api/setup/models', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            document.getElementById('modelForm').reset();
+            loadModels();
+        }
+
+        async function addPart(e) {
+            e.preventDefault();
+            const payload = {
+                phoneModel: { id: parseInt(document.getElementById('partPhoneModel').value) },
+                name: document.getElementById('partName').value,
+                price: parseFloat(document.getElementById('partPrice').value)
+            };
+            await fetch('/api/setup/parts', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            document.getElementById('partForm').reset();
+            alert('Part saved successfully');
+        }
+
+        document.addEventListener('DOMContentLoaded', loadModels);
+    </script>
+</body>
+</html>

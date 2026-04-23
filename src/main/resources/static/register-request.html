@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Register Service Request</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="/js/auth.js"></script>
+</head>
+<body>
+    <header>
+        <h1>New Service Request</h1>
+        <nav>
+            <a href="index.html">← Dashboard</a>
+        </nav>
+    </header>
+
+    <div class="container">
+        <div class="card" style="max-width: 600px; margin: 0 auto;">
+            <h2>Customer & Device Info</h2>
+            <form id="requestForm" onsubmit="submitRequest(event)">
+                <div class="form-group">
+                    <label>Customer Name</label>
+                    <input type="text" id="customerName" required>
+                </div>
+                <div class="form-group">
+                    <label>Contact Number</label>
+                    <input type="text" id="contactNumber" required>
+                </div>
+                <div class="form-group">
+                    <label>Phone Model</label>
+                    <select id="phoneModel" required>
+                        <option value="">--Loading Models--</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Issue Description</label>
+                    <textarea id="issueDescription" rows="4" required placeholder="Describe the phone problem..."></textarea>
+                </div>
+                <button type="submit">Register Repair Request</button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            Auth.requireAuth();
+            const res = await fetch('/api/setup/models');
+            const models = await res.json();
+            const select = document.getElementById('phoneModel');
+            select.innerHTML = '<option value="">--Select Model--</option>';
+            models.forEach(m => {
+                select.innerHTML += `<option value="${m.id}">${m.brand} - ${m.modelName}</option>`;
+            });
+        });
+
+        async function submitRequest(e) {
+            e.preventDefault();
+            const user = Auth.getCurrentUser();
+            const payload = {
+                customerName: document.getElementById('customerName').value,
+                contactNumber: document.getElementById('contactNumber').value,
+                phoneModel: { id: parseInt(document.getElementById('phoneModel').value) },
+                issueDescription: document.getElementById('issueDescription').value,
+                user: user && user.role !== 'ADMIN' && user.id ? { id: user.id } : null
+            };
+            try {
+                const res = await fetch('/api/requests', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+                if (res.ok) {
+                    alert('Service Request Registered Successfully!');
+                    window.location.href = 'index.html';
+                } else {
+                    const errorText = await res.text();
+                    alert('Failed to register request: ' + (errorText || res.statusText));
+                    console.error('Request registration failed', res.status, errorText);
+                }
+            } catch (err) {
+                alert('Error registering request: ' + err.message);
+                console.error(err);
+            }
+        }
+    </script>
+</body>
+</html>

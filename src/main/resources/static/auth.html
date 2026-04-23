@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Authentication - Mobile Repair</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/style.css">
+    <style>
+        .auth-container { max-width: 400px; margin: 4rem auto; background: white; padding: 2rem; border-radius: 12px; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); }
+        .toggle-btn { cursor: pointer; color: var(--primary-color); text-decoration: underline; background: none; border: none; font-size: 1rem; padding: 0; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Mobile Repair Pro</h1>
+        <p>Login to your account</p>
+    </header>
+
+    <div class="container auth-container" id="login-box">
+        <h2>Login</h2>
+        <form id="login-form">
+            <div class="form-group">
+                <label>Username</label>
+                <input type="text" id="login-username" required>
+            </div>
+            <div class="form-group">
+                <label>Password</label>
+                <input type="password" id="login-password" required>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width: 100%;">Login</button>
+        </form>
+        <div style="margin-top: 1rem; text-align: center;">
+            Don't have an account? <button class="toggle-btn" onclick="toggleAuth()">Sign Up</button>
+        </div>
+    </div>
+
+    <div class="container auth-container hidden" id="register-box">
+        <h2>Register</h2>
+        <form id="register-form">
+            <div class="form-group">
+                <label>Username</label>
+                <input type="text" id="reg-username" required>
+            </div>
+            <div class="form-group">
+                <label>Password</label>
+                <input type="password" id="reg-password" required>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width: 100%;">Create Account</button>
+        </form>
+        <div style="margin-top: 1rem; text-align: center;">
+            Already have an account? <button class="toggle-btn" onclick="toggleAuth()">Login</button>
+        </div>
+    </div>
+
+    <script src="/js/auth.js"></script>
+    <script>
+        // Redirect if already logged in
+        if (Auth.isLoggedIn()) {
+            window.location.href = '/index.html';
+        }
+
+        function toggleAuth() {
+            document.getElementById('login-box').classList.toggle('hidden');
+            document.getElementById('register-box').classList.toggle('hidden');
+        }
+
+        document.getElementById('login-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const payload = {
+                username: document.getElementById('login-username').value,
+                password: document.getElementById('login-password').value
+            };
+            try {
+                const res = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+                if (res.ok) {
+                    const user = await res.json();
+                    Auth.login(user);
+                    window.location.href = '/index.html';
+                } else {
+                    alert('Invalid credentials');
+                }
+            } catch (err) {
+                console.error(err);
+                alert('Error logging in');
+            }
+        });
+
+        document.getElementById('register-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const payload = {
+                username: document.getElementById('reg-username').value,
+                password: document.getElementById('reg-password').value
+            };
+            try {
+                const res = await fetch('/api/auth/register', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+                if (res.ok) {
+                    alert('Registration successful! Please login.');
+                    toggleAuth();
+                } else if (res.status === 409) {
+                    alert('Username already taken. Please choose a different one.');
+                } else {
+                    alert('Registration failed. Please check your inputs.');
+                }
+            } catch (err) {
+                console.error(err);
+                alert('Network error. Make sure the server is running.');
+            }
+        });
+    </script>
+</body>
+</html>

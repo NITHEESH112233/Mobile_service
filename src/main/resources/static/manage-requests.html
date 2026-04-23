@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage Requests</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/style.css">
+    <style>
+        .request-details { display: none; margin-top: 1rem; border-top: 1px solid #ddd; padding-top: 1rem; }
+        .tab-btns { display:flex; gap:1rem; margin-bottom:1.5rem; }
+        .tab-btn { padding: 0.5rem 1.5rem; border-radius:6px; border:2px solid var(--primary-color); background:transparent; color:var(--primary-color); font-weight:600; cursor:pointer; transition:all 0.2s; }
+        .tab-btn.active { background:var(--primary-color); color:white; }
+        .tab-content { display:none; }
+        .tab-content.active { display:block; }
+        .feedback-card { background:#f9fafb; border-radius:8px; padding:1rem; margin-bottom:0.75rem; border-left:4px solid var(--primary-color); }
+        .stars { color:#f59e0b; font-size:1.1rem; }
+    </style>
+    <script src="/js/auth.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            Auth.requireAdmin();
+        });
+    </script>
+</head>
+<body>
+    <header>
+        <h1>Admin Panel</h1>
+        <nav>
+            <a href="index.html">← Dashboard</a>
+        </nav>
+    </header>
+
+    <div class="container">
+        <div class="tab-btns">
+            <button class="tab-btn active" onclick="switchTab('requests')">Service Requests</button>
+            <button class="tab-btn" onclick="switchTab('feedback')">Customer Feedback</button>
+            <button class="tab-btn" onclick="switchTab('payments-admin')">Payment Status</button>
+        </div>
+
+        <!-- ── TAB: Service Requests ── -->
+        <div class="tab-content active" id="tab-requests">
+            <div class="card">
+                <h2>All Service Requests</h2>
+                <table id="requestsTable">
+                    <thead>
+                        <tr>
+                            <th>ID</th><th>Customer</th><th>Phone</th><th>Status</th><th>Payment</th><th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+
+            <div id="servicePanel" class="card" style="display:none;">
+                <h2>Service Request #<span id="currentRequestId"></span></h2>
+
+                <div class="dashboard-grid">
+                    <div>
+                        <h3>Add Part</h3>
+                        <form id="addPartForm" onsubmit="addPartToRequest(event)">
+                            <div class="form-group">
+                                <label>Select Part</label>
+                                <select id="partSelect" required></select>
+                            </div>
+                            <div class="form-group">
+                                <label>Quantity</label>
+                                <input type="number" id="partQuantity" min="1" value="1" required>
+                            </div>
+                            <button type="submit">Add Part</button>
+                        </form>
+                    </div>
+
+                    <div>
+                        <h3>Parts Used</h3>
+                        <ul id="partsUsedList" style="margin-bottom: 1rem; line-height:2;"></ul>
+                        <button onclick="completeRequest()" style="background:var(--success)">✔ Mark as Completed</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── TAB: Feedback ── -->
+        <div class="tab-content" id="tab-feedback">
+            <div class="card">
+                <h2>Customer Feedback</h2>
+                <div id="feedbackList"><p style="color:var(--text-light);">Loading...</p></div>
+            </div>
+        </div>
+
+        <!-- ── TAB: Payment Status ── -->
+        <div class="tab-content" id="tab-payments-admin">
+            <div class="card">
+                <h2>Payment Status Overview</h2>
+                <table id="paymentsTable">
+                    <thead>
+                        <tr>
+                            <th>Req ID</th><th>Customer</th><th>Total Cost</th><th>Payment Status</th><th>Method</th><th>Paid On</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentPhoneModelId = null;
+
+        function switchTab(name) {
+            document.querySelectorAll('.tab-btn').forEach((b, i) => b.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+
+            const tabMap = { requests: 0, feedback: 1, 'payments-admin': 2 };
+            document.querySelectorAll('.tab-btn')[tabMap[name]].classList.add('active');
+            document.getElementById('tab-' + name).classList.add('active');
+
+            if (name === 'feedback') loadFeedback();
+            if (name === 'payments-admin') loadPaymentStatus();
+        }
+
+        // ── Requests Tab ──
+        document.addEventListener('DOMContentLoaded', loadRequests);
+
+        async function loadRequests() {
+            const [reqRes, payRes] = await Promise.all([
+                fetch('/api/requests'),
+                fetch('/api/payments')
+            ]);
+            const data = await reqRes.json();
+            const payments = await payRes.json();
+            const paidMap = {};
+            payments.forEach(p => { paidMap[p.serviceRequest.id] = p; });
+
+            const tbody = document.querySelector('#requestsTable tbody');
+            tbody.innerHTML = '';
+
+            data.forEach(r => {
+                const badgeClass = r.status === 'COMPLETED' ? 'badge-completed' : 'badge-pending';
+                const payment = paidMap[r.id];
+                let payBadge = '-';
+                if (r.status === 'COMPLETED') {
+                    payBadge = payment
+                        ? '<span class="badge badge-completed">✔ Paid</span>'
+                        : '<span class="badge badge-pending">Unpaid</span>';
+                }
+                tbody.innerHTML += `
+                    <tr>
+                        <td>${r.id}</td>
+                        <td>${r.customerName}</td>
+                        <td>${r.phoneModel.brand} ${r.phoneModel.modelName}</td>
+                        <td><span class="badge ${badgeClass}">${r.status}</span></td>
+                        <td>${payBadge}</td>
+                        <td>
+                            ${r.status === 'PENDING' ? `<button onclick="openServicePanel(${r.id}, ${r.phoneModel.id})">Service</button>` : ''}
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        async function openServicePanel(id, modelId) {
+            document.getElementById('servicePanel').style.display = 'block';
+            document.getElementById('currentRequestId').innerText = id;
+            currentPhoneModelId = modelId;
+
+            const partRes = await fetch(`/api/setup/parts/model/${modelId}`);
+            const parts = await partRes.json();
+            const select = document.getElementById('partSelect');
+            select.innerHTML = '<option value="">--Select Part--</option>';
+            parts.forEach(p => {
+                select.innerHTML += `<option value="${p.id}">${p.name} (₹${p.price})</option>`;
+            });
+            loadPartsUsed(id);
+        }
+
+        async function loadPartsUsed(requestId) {
+            const res = await fetch(`/api/requests/${requestId}/parts`);
+            const partsUsed = await res.json();
+            const ul = document.getElementById('partsUsedList');
+            ul.innerHTML = '';
+            partsUsed.forEach(pu => {
+                ul.innerHTML += `<li>${pu.quantity}x ${pu.part.name} - ₹${pu.priceAtTimeOfRepair} ea</li>`;
+            });
+        }
+
+        async function addPartToRequest(e) {
+            e.preventDefault();
+            const requestId = document.getElementById('currentRequestId').innerText;
+            const payload = {
+                part: { id: parseInt(document.getElementById('partSelect').value) },
+                quantity: parseInt(document.getElementById('partQuantity').value)
+            };
+            await fetch(`/api/requests/${requestId}/parts`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            loadPartsUsed(requestId);
+        }
+
+        async function completeRequest() {
+            const requestId = document.getElementById('currentRequestId').innerText;
+            const res = await fetch(`/api/requests/${requestId}/complete`, { method: 'POST' });
+            if (res.ok) {
+                alert('Service Request Marked as Completed!');
+                document.getElementById('servicePanel').style.display = 'none';
+                loadRequests();
+            }
+        }
+
+        // ── Feedback Tab ──
+        async function loadFeedback() {
+            const res = await fetch('/api/feedback');
+            const feedbacks = await res.json();
+            const container = document.getElementById('feedbackList');
+            if (!feedbacks || feedbacks.length === 0) {
+                container.innerHTML = '<p style="color:var(--text-light);">No feedback submitted yet.</p>';
+                return;
+            }
+            container.innerHTML = feedbacks.map(f => {
+                const stars = '★'.repeat(f.rating) + '☆'.repeat(5 - f.rating);
+                return `
+                    <div class="feedback-card">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.3rem;">
+                            <strong>Request #${f.serviceRequest.id} — ${f.serviceRequest.customerName}</strong>
+                            <span class="stars">${stars}</span>
+                        </div>
+                        <p style="color:var(--text-light); margin:0;">${f.comments || '<em>No comments</em>'}</p>
+                        <p style="font-size:0.75rem; color:#aaa; margin-top:0.4rem;">${new Date(f.submittedAt).toLocaleString()}</p>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // ── Payment Status Tab ──
+        async function loadPaymentStatus() {
+            const [reqRes, payRes] = await Promise.all([
+                fetch('/api/requests'),
+                fetch('/api/payments')
+            ]);
+            const requests = await reqRes.json();
+            const payments = await payRes.json();
+            const paidMap = {};
+            payments.forEach(p => { paidMap[p.serviceRequest.id] = p; });
+
+            const completed = requests.filter(r => r.status === 'COMPLETED');
+            const tbody = document.querySelector('#paymentsTable tbody');
+            tbody.innerHTML = '';
+            completed.forEach(r => {
+                const p = paidMap[r.id];
+                tbody.innerHTML += `
+                    <tr>
+                        <td>#${r.id}</td>
+                        <td>${r.customerName}</td>
+                        <td>₹${r.totalCost}</td>
+                        <td>${p ? '<span class="badge badge-completed">✔ Paid</span>' : '<span class="badge badge-pending">Unpaid</span>'}</td>
+                        <td>${p ? p.paymentMethod : '-'}</td>
+                        <td>${p ? new Date(p.paymentDate).toLocaleDateString() : '-'}</td>
+                    </tr>
+                `;
+            });
+            if (completed.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--text-light);">No completed requests yet.</td></tr>';
+            }
+        }
+    </script>
+</body>
+</html>

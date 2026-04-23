@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Service Center Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="/js/auth.js"></script>
+</head>
+<body>
+    <header>
+        <h1>Mobile Repair Pro</h1>
+        <p>Premium Service Center Management</p>
+    </header>
+
+    <div class="container">
+        <div class="dashboard-grid" id="dashboard-cards">
+            <!-- Rendered by JS -->
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            Auth.requireAuth(); // Redirect to auth.html if not logged in
+            const user = Auth.getCurrentUser();
+            const grid = document.getElementById('dashboard-cards');
+            
+            if (user.role === 'ADMIN') {
+                grid.innerHTML = `
+                    <a href="parts-setup.html" style="text-decoration: none; color: inherit;">
+                        <div class="card" style="text-align: center; cursor: pointer;">
+                            <h2>Admin Setup</h2>
+                            <p style="color: var(--text-light);">Manage Phone Models & Parts Inventory</p>
+                        </div>
+                    </a>
+                    <a href="manage-requests.html" style="text-decoration: none; color: inherit;">
+                        <div class="card" style="text-align: center; cursor: pointer;">
+                            <h2>Manage Requests</h2>
+                            <p style="color: var(--text-light);">Update tasks, add parts, complete service</p>
+                        </div>
+                    </a>
+                    <a href="feedback.html" style="text-decoration: none; color: inherit;">
+                        <div class="card" style="text-align: center; cursor: pointer;">
+                            <h2>Reviews</h2>
+                            <p style="color: var(--text-light);">View customer feedback</p>
+                        </div>
+                    </a>
+                `;
+            } else {
+                grid.innerHTML = `
+                    <a href="register-request.html" style="text-decoration: none; color: inherit;">
+                        <div class="card" style="text-align: center; cursor: pointer;">
+                            <h2>New Repair</h2>
+                            <p style="color: var(--text-light);">Create a new service request</p>
+                        </div>
+                    </a>
+                    <a href="user-status.html" style="text-decoration: none; color: inherit;">
+                        <div class="card" style="text-align: center; cursor: pointer;">
+                            <h2>My Repair Status</h2>
+                            <p style="color: var(--text-light);">Check status and make payments</p>
+                        </div>
+                    </a>
+                    <a href="feedback.html" style="text-decoration: none; color: inherit;">
+                        <div class="card" style="text-align: center; cursor: pointer;">
+                            <h2>Leave Feedback</h2>
+                            <p style="color: var(--text-light);">Rate your service experience</p>
+                        </div>
+                    </a>
+                `;
+            }
+        });
+    </script>
+</body>
+</html>
